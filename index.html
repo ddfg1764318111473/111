@@ -1,0 +1,221 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>WebAgent · 浏览器端 AI Agent</title>
+<meta name="description" content="纯前端 AI Agent：上传文件，让 AI 读取、搜索、分析、改写、出图。无需服务器，文件不离开浏览器。">
+<link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>⚡</text></svg>">
+<link rel="stylesheet" href="vendor/hljs.github-dark.css">
+<link rel="stylesheet" href="css/style.css">
+</head>
+<body>
+
+<div id="app">
+
+  <!-- ============ 顶栏 ============ -->
+  <header class="topbar">
+    <button class="btn icon" id="btn-collapse" title="折叠/展开文件面板">☰</button>
+    <div class="brand">
+      <span class="logo">⚡</span>
+      <span>WebAgent <span class="sub">浏览器端 AI Agent</span></span>
+    </div>
+    <div class="spacer"></div>
+
+    <select class="sel model-sel" id="model-quick" title="选择模型">
+      <optgroup label="推荐">
+        <option value="auto">auto · 智能路由</option>
+        <option value="deepseek-v4-flash">deepseek-v4-flash</option>
+        <option value="deepseek-v4-pro-0813">deepseek-v4-pro</option>
+        <option value="kimi-k3">kimi-k3</option>
+        <option value="glm-4.7-flash">glm-4.7-flash</option>
+        <option value="minimax-m3">minimax-m3</option>
+      </optgroup>
+      <optgroup label="视觉多模态">
+        <option value="glm-4.6v-flash">glm-4.6v-flash</option>
+        <option value="glm-4.1v-thinking-flash">glm-4.1v-thinking-flash</option>
+        <option value="glm-4v-flash">glm-4v-flash</option>
+        <option value="llama-3.2-11b-vision-instruct">llama-3.2-11b-vision</option>
+      </optgroup>
+      <optgroup label="大模型">
+        <option value="gpt-oss-120b">gpt-oss-120b</option>
+        <option value="nemotron-3-ultra-550b-a55b">nemotron-3-ultra-550b</option>
+        <option value="nemotron-3-super-120b-a12b">nemotron-3-super-120b</option>
+        <option value="gemma-4-31b-it">gemma-4-31b-it</option>
+      </optgroup>
+      <optgroup label="轻量 / 快速">
+        <option value="gpt-oss-20b">gpt-oss-20b</option>
+        <option value="qwen3-8b">qwen3-8b</option>
+        <option value="qwen3-4b">qwen3-4b</option>
+        <option value="glm-4-flash">glm-4-flash</option>
+        <option value="glm-z1-flash">glm-z1-flash</option>
+      </optgroup>
+    </select>
+
+    <button class="btn icon" id="btn-new" title="新建会话">✚</button>
+    <button class="btn icon" id="btn-export" title="导出会话">💾</button>
+    <button class="btn icon" id="btn-settings" title="设置">⚙</button>
+  </header>
+
+  <div class="main">
+
+    <!-- ============ 侧栏：文件工作台 ============ -->
+    <aside class="sidebar" id="sidebar">
+      <div class="side-head">
+        <h3>文件工作台</h3>
+        <button class="btn icon" id="btn-clear-files" title="清空文件">🗑</button>
+      </div>
+
+      <div class="dropzone" id="drop-zone">
+        <div class="drop-inner">
+          <div class="big">📥</div>
+          <div class="t1">拖拽文件到这里</div>
+          <div class="t2">或点击选择 · 支持多选</div>
+        </div>
+      </div>
+
+      <div class="side-actions">
+        <button class="btn" id="btn-upload">📄 选文件</button>
+        <button class="btn" id="btn-dir">📁 授权文件夹</button>
+      </div>
+
+      <div class="file-list" id="file-list"></div>
+    </aside>
+
+    <!-- ============ 对话区 ============ -->
+    <main class="chat-wrap">
+      <div class="chat-scroll" id="chat-scroll">
+        <div class="chat-inner" id="chat-inner"></div>
+      </div>
+
+      <div class="input-wrap">
+        <div class="input-inner">
+          <div class="attach-bar" id="attach-bar"></div>
+          <div class="input-box">
+            <textarea id="input" rows="1" placeholder="给 Agent 下达任务…（Enter 发送，Shift+Enter 换行，可直接粘贴图片）"></textarea>
+            <button class="send-btn" id="send" disabled title="发送 / 停止">➤</button>
+          </div>
+          <div class="input-foot">
+            <span>文件全程留在本地浏览器，不上传任何服务器</span>
+            <span class="spacer"></span>
+            <span id="status-hint"></span>
+          </div>
+        </div>
+      </div>
+    </main>
+  </div>
+</div>
+
+<!-- ============ 设置抽屉 ============ -->
+<div class="drawer-mask" id="mask"></div>
+<div class="drawer" id="drawer">
+  <header>
+    <h2>设置</h2>
+    <button class="btn icon" id="drawer-close">✕</button>
+  </header>
+  <div class="content">
+
+    <div class="sec-title">模型服务</div>
+
+    <div class="field">
+      <label>API Base URL</label>
+      <input class="txt" id="set-base" placeholder="https://api.xxx.com/v1">
+      <div class="hint">任何 OpenAI 兼容接口均可。以 /v1 结尾，程序会自动拼接 /chat/completions。</div>
+    </div>
+
+    <div class="field">
+      <label>API Key</label>
+      <input class="txt" id="set-key" type="password" placeholder="sk-...">
+      <div class="hint">⚠️ 纯前端页面无法隐藏密钥，任何访客都能在源码中看到。仅用于内网/自用/公益中转；生产环境请自行部署代理。</div>
+    </div>
+
+    <div class="field">
+      <label>模型名称</label>
+      <div class="model-pick">
+        <input class="txt" id="set-model" placeholder="模型 ID">
+        <button class="btn" id="btn-refresh-models" title="从服务拉取全部模型">刷新</button>
+      </div>
+      <div class="hint">刷新后会填充顶栏下拉框的全部可用模型。</div>
+    </div>
+
+    <div class="field">
+      <label>工具调用能力自检</label>
+      <div class="model-pick">
+        <button class="btn" id="btn-fc-test">检测</button>
+      </div>
+      <div class="hint" id="fc-result" style="margin-top:6px"></div>
+    </div>
+
+    <div class="divider"></div>
+    <div class="sec-title">生成参数</div>
+
+    <div class="field">
+      <label>温度 Temperature · <span id="temp-val">0.6</span></label>
+      <input class="txt" id="set-temp" type="range" min="0" max="2" step="0.1" value="0.6">
+      <div class="hint">调低更严谨（适合数据分析），调高更有创意。</div>
+    </div>
+
+    <div class="row2">
+      <div class="field">
+        <label>最大输出 tokens</label>
+        <input class="txt" id="set-tokens" type="number" min="256" max="32768" step="256">
+      </div>
+      <div class="field">
+        <label>最大工具轮数</label>
+        <input class="txt" id="set-iter" type="number" min="1" max="30">
+      </div>
+    </div>
+
+    <div class="divider"></div>
+    <div class="sec-title">高级</div>
+
+    <div class="field">
+      <label>CORS 代理（可选，用于网页抓取）</label>
+      <input class="txt" id="set-proxy" placeholder="https://my-proxy.workers.dev/?url=">
+      <div class="hint">留空则直连（多数网站会被浏览器跨域拦截）。填入自建 Cloudflare Worker 地址后，fetch_url 工具可抓取任意网页。</div>
+    </div>
+
+    <div class="field">
+      <label>附加系统提示词（可选）</label>
+      <textarea class="txt" id="set-extra" placeholder="例如：所有回复使用中文；分析时优先关注成本指标…"></textarea>
+    </div>
+
+    <div class="field">
+      <label class="switch">
+        <input type="checkbox" id="set-auto">
+        <span class="track"></span>
+        <span>自动滚动到最新消息</span>
+      </label>
+    </div>
+
+    <div class="divider"></div>
+    <button class="btn" id="btn-reset" style="width:100%">恢复默认设置</button>
+
+    <div class="hint" style="margin-top:16px;line-height:1.7">
+      <strong>隐私说明</strong><br>
+      本页为纯静态应用：文件解析、数据分析、JS 执行全部在你的浏览器内完成，
+      除对话内容与必要请求外，不会向任何第三方上传你的文件。
+      配置项保存在浏览器 localStorage 中。
+    </div>
+  </div>
+</div>
+
+<!-- ============ 全局拖拽 / Toast ============ -->
+<div id="drag-overlay"><div class="box"><div class="big">📥</div><div class="t">松手即可加载文件</div></div></div>
+<div class="toast" id="toast"></div>
+
+<input type="file" id="file-input" multiple hidden>
+
+<!-- ===== 依赖（全部本地化，零 CDN 依赖，可离线运行） ===== -->
+<script src="vendor/marked.min.js"></script>
+<script src="vendor/purify.min.js"></script>
+<script src="vendor/highlight.min.js"></script>
+<script src="vendor/echarts.min.js"></script>
+<script src="vendor/xlsx.full.min.js"></script>
+
+<!-- ===== 应用 ===== -->
+<script src="js/tools.js"></script>
+<script src="js/agent.js"></script>
+<script src="js/ui.js"></script>
+</body>
+</html>
